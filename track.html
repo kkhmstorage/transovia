@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track your document · TRANSOVIA</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0E2347">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root { --navy: #0E2347; --navy-3: #1F4A8A; --gold: #C9A227; --gold-soft: #FBF3DA; --bg: #F4F6FA; --line: #E3E8F0; --muted: #5F6A82; --good: #17795A; --good-bg: #E3F5EE; }
+* { box-sizing: border-box; } body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg); color: #16203A; }
+header { background: linear-gradient(135deg, #14305E, #0E2347); color: #fff; padding: 28px 18px 70px; text-align: center; }
+header h1 { margin: 10px 0 2px; font-size: 22px; letter-spacing: .06em; } header p { margin: 0; color: #BFD0EC; font-size: 14px; }
+main { max-width: 520px; margin: -50px auto 40px; padding: 0 16px; display: flex; flex-direction: column; gap: 14px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: 0 4px 16px rgba(16,32,64,.08); }
+.no { font-weight: 800; color: var(--navy-3); letter-spacing: .04em; } h2 { margin: 6px 0 2px; font-size: 20px; color: var(--navy); } .muted { color: var(--muted); font-size: 14px; margin: 0; }
+.status { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--gold-soft); color: #7A5A0B; font-weight: 700; }
+.status.ready { background: var(--good-bg); color: var(--good); }
+ol { list-style: none; margin: 0; padding: 0; } li { position: relative; display: flex; gap: 12px; padding-bottom: 16px; }
+li:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--line); } li.done::before { background: var(--navy-3); }
+.dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); background: #fff; flex: none; z-index: 1; display: grid; place-items: center; color: #fff; font-size: 13px; }
+li.done .dot { background: var(--navy-3); border-color: var(--navy-3); } li.cur .dot { border-color: var(--gold); background: var(--gold-soft); box-shadow: 0 0 0 5px rgba(201,162,39,.18); }
+li b { display: block; font-size: 15px; } li small { color: var(--muted); font-size: 12.5px; } li:not(.done):not(.cur) b { color: var(--muted); font-weight: 600; }
+.money { display: flex; justify-content: space-between; font-size: 15px; padding: 6px 0; } .bal { font-size: 22px; font-weight: 800; color: var(--navy); }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border-radius: 13px; font-weight: 700; font-size: 15px; text-decoration: none; margin-top: 10px; }
+.pay { background: linear-gradient(135deg, #1F4A8A, #14305E); color: #fff; } .wa { background: #128C4A; color: #fff; } .call { background: #fff; color: var(--navy); border: 1px solid var(--line); }
+.center { text-align: center; } footer { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 24px; }
+</style>
+</head>
+<body>
+<header><svg width="52" height="52" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#1F4A8A"/><path d="M14 10h14l7 7v20a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2z" fill="#fff"/><path d="M16.5 19h9M16.5 23h12M16.5 27h7" stroke="#1F4A8A" stroke-width="2" stroke-linecap="round"/><circle cx="31" cy="32" r="7.5" fill="#E6BE4F" stroke="#fff" stroke-width="2"/></svg>
+<h1 id="biz">TRANSOVIA</h1><p>Document status</p></header>
+<main id="m"><div class="card center"><p class="muted">Loading…</p></div></main>
+<footer id="f"></footer>
+<script type="module">
+import { firebaseConfig } from './firebase-config.js';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+const fmt = s => s ? new Date(s.length === 10 ? s + 'T00:00:00' : s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const m = document.getElementById('m'), t = new URLSearchParams(location.search).get('t');
+const fail = msg => (m.innerHTML = `<div class="card center"><h2>Not found</h2><p class="muted">${esc(msg)}</p></div>`);
+(async () => {
+  if (!firebaseConfig || !t) return fail('This tracking link is not valid. Please contact the office.');
+  const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const [{ initializeApp }, F] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-firestore.js')]);
+  const db = F.getFirestore(initializeApp(firebaseConfig));
+  F.onSnapshot(F.doc(db, 'track', t), d => {
+    if (!d.exists()) return fail('This tracking link is not valid or has expired.');
+    const j = d.data(), bal = Math.max(0, j.total - j.paid), cur = j.steps[j.cur], hist = {}; (j.history || []).forEach(h => (hist[h.stage] = h.at));
+    document.getElementById('biz').textContent = j.biz; document.title = 'Track ' + j.no + ' · ' + j.biz;
+    const ready = cur === 'Ready', done = cur === 'Delivered', wa = String(j.whatsapp || '').replace(/\D/g, '');
+    const upi = j.upi && bal ? `upi://pay?pa=${encodeURIComponent(j.upi)}&pn=${encodeURIComponent(j.upiName || j.biz)}&am=${bal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(j.no)}` : '';
+    m.innerHTML = `<div class="card"><span class="no">${esc(j.no)}</span><h2>Hello ${esc(j.name)},</h2><p class="muted">${esc(j.doc)} · ${esc(j.service)}</p>
+      <div class="status ${ready || done ? 'ready' : ''}">${done ? 'Delivered — thank you!' : ready ? 'Your document is ready for collection' : 'Current stage: ' + esc(cur) + ' · expected ready ' + fmt(j.due)}</div></div>
+      <div class="card"><ol>${j.steps.map((s, i) => `<li class="${i < j.cur ? 'done' : i === j.cur ? 'cur' : ''}"><span class="dot">${i < j.cur ? '✓' : ''}</span><div><b>${esc(s)}</b><small>${hist[s] && i <= j.cur ? fmt(hist[s]) : ''}</small></div></li>`).join('')}</ol></div>
+      <div class="card"><div class="money"><span>Total</span><b>${money(j.total)}</b></div><div class="money"><span>Paid</span><b>${money(j.paid)}</b></div><div class="money"><span>Balance</span><span class="bal">${money(bal)}</span></div>
+      ${upi ? `<a class="btn pay" href="${upi}">Pay ${money(bal)} by UPI</a><p class="muted center" style="margin-top:8px">Opens GPay / PhonePe / Paytm. UPI ID: ${esc(j.upi)}</p>` : ''}
+      ${wa ? `<a class="btn wa" href="https://wa.me/${wa.length === 10 ? '91' + wa : wa}?text=${encodeURIComponent('Hello, about my job ' + j.no)}">Message us on WhatsApp</a>` : ''}
+      ${j.phone ? `<a class="btn call" href="tel:${esc(j.phone)}">Call the office</a>` : ''}</div>`;
+    document.getElementById('f').textContent = (j.hours || '') + ' · Last updated ' + fmt(j.updatedAt);
+  }, () => fail('Could not load the status. Please try again later.'));
+})();
+</script>
+</body>
+</html>
